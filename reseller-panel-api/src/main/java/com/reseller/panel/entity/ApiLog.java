@@ -39,12 +39,12 @@ public class ApiLog {
     @Column(columnDefinition = "TEXT")
     private String response;
 
-    @Enumerated(EnumType.STRING)   // ✅ FIX
-    private Status status; // SUCCESS / FAILED
+    @Enumerated(EnumType.STRING)   
+    private Status status; 
 
-    @ManyToOne
-    @JoinColumn(name = "user_id")
-    private User user;
+//    @ManyToOne
+//    @JoinColumn(name = "user_id")
+//    private User user;
     
     private LocalDateTime createdAt;
 

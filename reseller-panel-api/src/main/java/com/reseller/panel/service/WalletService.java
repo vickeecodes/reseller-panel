@@ -8,13 +8,20 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.reseller.panel.dto.*;
-import com.reseller.panel.entity.*;
+import com.reseller.panel.dto.BalanceResponse;
+import com.reseller.panel.dto.CreditResponse;
+import com.reseller.panel.dto.DebitResponse;
+import com.reseller.panel.dto.TransactionResponse;
+import com.reseller.panel.dto.WalletDetailsResponse;
+import com.reseller.panel.entity.Wallet;
+import com.reseller.panel.entity.WalletTransaction;
 import com.reseller.panel.entity.enums.Status;
 import com.reseller.panel.entity.enums.TransactionType;
 import com.reseller.panel.exception.BadRequestException;
 import com.reseller.panel.exception.ResourceNotFoundException;
-import com.reseller.panel.repository.*;
+import com.reseller.panel.repository.WalletRepository;
+import com.reseller.panel.repository.WalletTransactionRepository;
+import com.reseller.panel.response.ApiResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -45,20 +52,31 @@ public class WalletService {
                 .createdAt(LocalDateTime.now())
                 .build());
 
-        return new CreditResponse(walletId, amount); // ✅ FIX
+        return new CreditResponse(walletId, amount);
     }
 
-    // ✅ DEBIT
-    @Transactional
+    // ✅ DEBIT (FIXED)
+    @Transactional(noRollbackFor = BadRequestException.class)
     public DebitResponse debit(Long walletId, Double amount) {
 
         Wallet wallet = walletRepo.findById(walletId)
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
 
+        // 🔥 FAILED
         if (wallet.getBalance() < amount) {
+
+            txnRepo.save(WalletTransaction.builder()
+                    .wallet(wallet)
+                    .type(TransactionType.DEBIT)
+                    .amount(amount)
+                    .status(Status.FAILED)
+                    .createdAt(LocalDateTime.now())
+                    .build());
+
             throw new BadRequestException("Insufficient balance");
         }
 
+        // ✅ SUCCESS
         wallet.setBalance(wallet.getBalance() - amount);
         walletRepo.save(wallet);
 
@@ -70,11 +88,10 @@ public class WalletService {
                 .createdAt(LocalDateTime.now())
                 .build());
 
-        return new DebitResponse(walletId, amount); // ✅ FIX
+        return new DebitResponse(walletId, amount);
     }
-
-    // 🔥 FAILED TRANSACTION
-    public void saveFailedTransaction(Long walletId, Double amount, String reason) {
+    
+    public void saveFailedTransaction(Long walletId, Double amount) {
 
         Wallet wallet = walletRepo.findById(walletId)
                 .orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
@@ -87,10 +104,38 @@ public class WalletService {
                 .createdAt(LocalDateTime.now())
                 .build());
 
-        logger.info("Failed txn saved: walletId={}, reason={}", walletId, reason);
-    }
+        logger.info("Failed txn saved: walletId={}", walletId);
+    }  
+    
+    public BalanceResponse getBalanceByUserId(Long userId) {
 
-    // ✅ WALLET DETAILS
+        Wallet wallet = walletRepo.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
+
+        return new BalanceResponse(
+                userId,
+                wallet.getUser().getUsername(),
+                wallet.getBalance()
+        );
+    } 
+    public ApiResponse<List<TransactionResponse>> getAllTransactionsByWalletId(Long walletId) {
+
+        Wallet wallet = walletRepo.findById(walletId)
+                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
+
+        List<TransactionResponse> list = txnRepo.findByWalletId(wallet.getId())
+                .stream()
+                .map(txn -> new TransactionResponse(
+                        txn.getId(),
+                        txn.getAmount(),
+                        txn.getType().name(),
+                        txn.getStatus().name(),
+                        txn.getCreatedAt()
+                ))
+                .toList();
+
+        return ApiResponse.success(list, "Transactions fetched successfully");
+    }
     public WalletDetailsResponse getWalletDetailsByUserId(Long userId) {
 
         Wallet wallet = walletRepo.findByUserId(userId)
@@ -102,20 +147,11 @@ public class WalletService {
                         txn.getId(),
                         txn.getAmount(),
                         txn.getType().name(),
-                        txn.getStatus().name(), // ✅ IMPORTANT
+                        txn.getStatus().name(),
                         txn.getCreatedAt()
                 ))
                 .toList();
 
         return new WalletDetailsResponse(userId, wallet.getBalance(), txns);
     }
-
-    // ✅ BALANCE
-    public BalanceResponse getBalanceByUserId(Long userId) {
-
-        Wallet wallet = walletRepo.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
-
-        return new BalanceResponse(userId, wallet.getUser().getUsername(), wallet.getBalance());
-    }
-}
+}    

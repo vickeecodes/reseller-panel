@@ -60,7 +60,7 @@ public class User {
 	@JsonIgnore
 	private Wallet wallet;
 	
-    // ✅ 1-Many relation (IMPORTANT)
-    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
-    private List<ApiLog> apiLogs;
+    
+//    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL)
+//    private List<ApiLog> apiLogs;
 }

@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.reseller.panel.dto.LoginResponse;
@@ -27,15 +28,15 @@ public class UserService {
 
     private final UserRepository userRepo;
     private final WalletRepository walletRepo;
+    private final PasswordEncoder passwordEncoder;
 
+    // ✅ CREATE USER
     public UserResponse createUser(UserRequest request) {
-
-    	if (request.getUsername() == null || request.getPassword() == null) {
+        if (request.getUsername() == null || request.getPassword() == null)
             throw new BadRequestException("Username and password are required");
-        }
-    	if (userRepo.findByUsername(request.getUsername()).isPresent()) {
+
+        if (userRepo.findByUsername(request.getUsername()).isPresent())
             throw new DuplicateResourceException("Username already exists");
-        }
 
         Role role;
         try {
@@ -43,11 +44,11 @@ public class UserService {
         } catch (Exception e) {
             throw new BadRequestException("Invalid role. Use ADMIN or RESELLER");
         }
-        
+
         User user = User.builder()
                 .username(request.getUsername())
-                .password(request.getPassword()) 
-                .role(Role.valueOf(request.getRole().toUpperCase()))
+                .password(passwordEncoder.encode(request.getPassword()))
+                .role(role)
                 .createdAt(LocalDateTime.now())
                 .build();
 
@@ -64,49 +65,38 @@ public class UserService {
         return mapToResponse(user);
     }
 
-    
-    public List<UserResponse> getAllUsers() {
-        return userRepo.findAll()
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-   
-    public UserResponse getUserById(Long userId) {
-
-        User user = userRepo.findById(userId)
-                .orElseThrow(()-> new ResourceNotFoundException("User not found with id: " + userId));
-
-        return mapToResponse(user);
-    }
-
+    // ✅ LOGIN
     public LoginResponse login(String username, String password) {
-
-//        if (!passwordEncoder.matches(password, user.getPassword())) {
-//            throw new RuntimeException("Invalid password");
-//        }
-        if (username == null || password == null) {
+        if (username == null || password == null)
             throw new BadRequestException("Username and password are required");
-        }
 
         User user = userRepo.findByUsername(username)
                 .orElseThrow(() -> new UnauthorizedException("Invalid username or password"));
 
-        if (!user.getPassword().equals(password)) {
+        if (!passwordEncoder.matches(password, user.getPassword()))
             throw new UnauthorizedException("Invalid username or password");
-        }
 
-        return new LoginResponse(user.getId(), user.getUsername(),user.getRole());
+        return new LoginResponse(user.getId(), user.getUsername(), user.getRole());
     }
 
-    // 🔁 MAPPER METHOD (VERY IMPORTANT)
+    public LoginResponse getUserByUsername(String username) {
+        User user = userRepo.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        return new LoginResponse(user.getId(), user.getUsername(), user.getRole());
+    }
+
+    public List<UserResponse> getAllUsers() {
+        return userRepo.findAll().stream().map(this::mapToResponse).collect(Collectors.toList());
+    }
+
+    public UserResponse getUserById(Long userId) {
+        User user = userRepo.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+        return mapToResponse(user);
+    }
+
     private UserResponse mapToResponse(User user) {
-        return new UserResponse(
-                user.getId(),
-                user.getUsername(),
-                user.getRole().name(),
-                user.getCreatedAt()
-        );
+        return new UserResponse(user.getId(), user.getUsername(), user.getRole().name(), user.getCreatedAt());
     }
 }
